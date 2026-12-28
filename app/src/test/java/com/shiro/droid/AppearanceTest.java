@@ -26,6 +26,15 @@ public final class AppearanceTest {
         assertNotEquals(material.background, holo.background);
         assertNotNull(Robolectric.buildActivity(SettingsActivity.class).create().get());
     }
+    @Test public void endpointUsesUnsignedOctetsAndTheActivePort() {
+        assertNull(MainActivity.serverAddress(null));
+        assertNull(MainActivity.serverAddress(new long[4]));
+        assertNull(MainActivity.serverAddress(new long[6]));
+        long[] stats = {0, 0, 0, 0, 0xa29fc002L, 2408};
+        assertEquals("162.159.192.2:2408", MainActivity.serverAddress(stats));
+        stats[5] = 65536;
+        assertNull(MainActivity.serverAddress(stats));
+    }
     @Test public void snapshotKeepsStateAndDoesNotExposeCounters() {
         TunnelState.set("up", "");
         long[] counters = {42, 100, 3, 1};

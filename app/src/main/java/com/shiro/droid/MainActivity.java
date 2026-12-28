@@ -25,7 +25,7 @@ import android.widget.TextView;
 public final class MainActivity extends Activity {
     private static final int CONSENT = 1;
     private Appearance theme;
-    private TextView status, detail;
+    private TextView status, detail, endpoint, protocol;
     private android.graphics.drawable.Drawable arrowDown, arrowUp;
     private Power power;
     private BroadcastReceiver events;
@@ -130,7 +130,10 @@ public final class MainActivity extends Activity {
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
         card.setPadding(theme.dp(this, 12), theme.dp(this, 10), theme.dp(this, 12), theme.dp(this, 10));
-        card.setBackgroundDrawable(theme.plate(this, theme.surface));
+        card.setBackgroundDrawable(theme.selection(this));
+        card.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View view) { showStatistics(); }
+        });
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.cloudflare);
         logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -144,12 +147,14 @@ public final class MainActivity extends Activity {
         name.setSingleLine(true);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
         labels.addView(name);
-        TextView endpoint = text(getString(R.string.automatic_endpoint), 13, theme.muted);
+        endpoint = text(getString(R.string.automatic_endpoint), 13, theme.muted);
         endpoint.setSingleLine(true);
         endpoint.setEllipsize(android.text.TextUtils.TruncateAt.END);
         labels.addView(endpoint);
         info.addView(card, new LinearLayout.LayoutParams(-1, -2));
-        TextView protocol = text("●  WIREGUARD  ·  WARP", 13, theme.muted);
+        protocol = text("", 13, theme.muted);
+        protocol.setSingleLine(true);
+        protocol.setEllipsize(android.text.TextUtils.TruncateAt.END);
         protocol.setPadding(theme.dp(this, 8), theme.dp(this, 10), 0, 0);
         info.addView(protocol);
         setContentView(page);
@@ -169,14 +174,26 @@ public final class MainActivity extends Activity {
         image.setBackgroundDrawable(theme.selection(this));
         return image;
     }
+    static String serverAddress(long[] stats) {
+        if (stats == null || stats.length < 6 || stats[4] <= 0 || stats[4] > 0xffffffffL
+                || stats[5] <= 0 || stats[5] > 65535) return null;
+        long ip = stats[4];
+        return (ip >>> 24) + "." + (ip >>> 16 & 255) + "." + (ip >>> 8 & 255) + "." + (ip & 255) + ":" + stats[5];
+    }
+
+    private String uptime(long[] stats) {
+        long seconds = stats[2] / 1000;
+        return String.format(java.util.Locale.getDefault(), "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60);
+    }
+
     private void showStatistics() {
         long[] stats = TunnelState.stats();
         String message = getString(R.string.no_connection);
         if (stats != null) {
-            long seconds = stats[2] / 1000;
-            message = getString(R.string.received) + ": " + bytes(stats[0]) + "\n"
+            String address = serverAddress(stats);
+            message = (address == null ? "" : address + "\n") + getString(R.string.received) + ": " + bytes(stats[0]) + "\n"
                     + getString(R.string.sent) + ": " + bytes(stats[1]) + "\n"
-                    + getString(R.string.uptime) + ": " + String.format(java.util.Locale.getDefault(), "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60) + "\n"
+                    + getString(R.string.uptime) + ": " + uptime(stats) + "\n"
                     + getString(R.string.handshakes) + ": " + stats[3];
         }
         final ShiroDialog dialog = new ShiroDialog(this, getString(R.string.statistics), R.drawable.sticker_smile);
@@ -191,6 +208,15 @@ public final class MainActivity extends Activity {
         String label = state.equals("up") ? getString(R.string.connected) : state.equals("registering") ? getString(R.string.registering) : state.equals("connecting") ? getString(R.string.connecting) : state.equals("failed") ? getString(R.string.connection_failed) : getString(R.string.disconnected);
         status.setText(label);
         long[] stats = TunnelState.stats();
+        String address = state.equals("up") ? serverAddress(stats) : null;
+        String subtitle = address == null ? getString(R.string.automatic_endpoint) : address;
+        if (!subtitle.equals(endpoint.getText().toString())) endpoint.setText(subtitle);
+        String line = "●  WireGuard · WARP" + (address == null ? "" : "  ·  " + uptime(stats));
+        if (!line.equals(protocol.getText().toString())) {
+            android.text.SpannableString badge = new android.text.SpannableString(line);
+            badge.setSpan(new android.text.style.ForegroundColorSpan(theme.accent), 0, 1, 0);
+            protocol.setText(badge);
+        }
         String message = displayError(this, TunnelState.error());
         if (state.equals("up") && stats != null) {
             String received = bytes(stats[0]), sent = bytes(stats[1]);
