@@ -128,8 +128,10 @@ static void connect_and_open(sim *s, fake_tcp_server *v) {
     CHECK(is_open(s));
 }
 
+/* the two packet queues exceed an 8 MiB host stack, setup resets both before each test */
+static sim s;
+
 static void handshake_on_the_wire(void) {
-    sim s;
     fake_tcp_server v;
     const uint8_t *syn;
     shiro_tcpip_info info;
@@ -177,7 +179,6 @@ static void handshake_on_the_wire(void) {
 }
 
 static void small_exchange_and_delayed_ack(void) {
-    sim s;
     fake_tcp_server v;
     uint8_t out[300], in[300];
     size_t took = 0, got = 0, i, before;
@@ -206,7 +207,6 @@ static void small_exchange_and_delayed_ack(void) {
 }
 
 static void upload(unsigned loss, unsigned jitter, size_t total, int expect_retransmit) {
-    sim s;
     fake_tcp_server v;
     uint8_t *data = (uint8_t *)malloc(total);
     size_t sent = 0, i;
@@ -236,7 +236,6 @@ static void upload(unsigned loss, unsigned jitter, size_t total, int expect_retr
 }
 
 static void download(unsigned loss, unsigned jitter, size_t total, size_t read_chunk, int expect_ooo) {
-    sim s;
     fake_tcp_server v;
     uint8_t *got_all = (uint8_t *)malloc(total), buf[4096];
     size_t have = 0, i;
@@ -269,7 +268,6 @@ static void download(unsigned loss, unsigned jitter, size_t total, size_t read_c
 }
 
 static void fast_retransmit_on_one_loss(void) {
-    sim s;
     fake_tcp_server v;
     uint8_t *data = (uint8_t *)malloc(60000);
     size_t i, sent = 0;
@@ -311,7 +309,6 @@ static void fast_retransmit_on_one_loss(void) {
 }
 
 static void close_by_us_then_peer(void) {
-    sim s;
     fake_tcp_server v;
     shiro_tcpip_info info;
     uint8_t buf[8];
@@ -341,7 +338,6 @@ static void close_by_us_then_peer(void) {
 }
 
 static void peer_closes_first_with_data(void) {
-    sim s;
     fake_tcp_server v;
     shiro_tcpip_info info;
     uint8_t buf[400];
@@ -376,7 +372,6 @@ static void peer_closes_first_with_data(void) {
 }
 
 static void reset_handling(void) {
-    sim s;
     fake_tcp_server v;
     shiro_tcpip_info info;
     uint8_t packet[200], buf[4];
@@ -404,7 +399,6 @@ static void reset_handling(void) {
 }
 
 static void refused_and_silent_connects(void) {
-    sim s;
     fake_tcp_server v;
     shiro_tcpip_info info;
     uint8_t packet[100];
@@ -438,7 +432,6 @@ static void refused_and_silent_connects(void) {
 }
 
 static void garbage_is_dropped(void) {
-    sim s;
     fake_tcp_server v;
     uint8_t packet[200], copy[200];
     size_t n, i;
@@ -480,7 +473,6 @@ static void garbage_is_dropped(void) {
 }
 
 static void unknown_segments_get_a_reset(void) {
-    sim s;
     fake_tcp_server v;
     uint8_t packet[100];
     size_t n;
@@ -504,7 +496,6 @@ static void unknown_segments_get_a_reset(void) {
 }
 
 static void no_mss_option_means_536(void) {
-    sim s;
     fake_tcp_server v;
     uint8_t data[3000];
     size_t took = 0, i, seen = 0;
@@ -523,7 +514,6 @@ static void no_mss_option_means_536(void) {
 }
 
 static void zero_window_is_probed(void) {
-    sim s;
     fake_tcp_server v;
     uint8_t data[2000];
     size_t took = 0, i;
@@ -554,7 +544,6 @@ static void zero_window_is_probed(void) {
 }
 
 static void slot_limit_and_release_resets(void) {
-    sim s;
     fake_tcp_server v;
     uint32_t ids[SHIRO_TCPIP_MAX_CONNECTIONS + 1], extra = 0;
     int i;
@@ -579,7 +568,6 @@ static void slot_limit_and_release_resets(void) {
 
 static void bad_arguments(void) {
     shiro_tcpip *stack = NULL;
-    sim s;
     memset(&s, 0, sizeof(s));
     CHECK_EQ_INT(shiro_tcpip_new(&stack, 0, MTU, stack_emit, &s), SHIRO_E_ARG);
     CHECK_EQ_INT(shiro_tcpip_new(&stack, CLIENT_IP, 100, stack_emit, &s), SHIRO_E_ARG);
