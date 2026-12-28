@@ -33,6 +33,8 @@ typedef struct shiro_stats {
     uint32_t handshakes;
     /* time since the tunnel came up, not key age: a renewal every two minutes would restart the count */
     uint64_t uptime_ms;
+    uint32_t endpoint_ip;
+    uint16_t endpoint_port;
     unsigned streams;
 } shiro_stats;
 

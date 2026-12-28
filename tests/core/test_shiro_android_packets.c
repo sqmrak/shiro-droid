@@ -172,6 +172,10 @@ int main(void) {
     uint64_t end = shiro_system_clock.monotonic_ms(NULL) + 3000;
     while (watched(&w) != SHIRO_UP && shiro_system_clock.monotonic_ms(NULL) < end) server_step(&s, 20, plain, sizeof(plain));
     CHECK_EQ_INT(watched(&w), SHIRO_UP);
+    shiro_stats stats;
+    shiro_core_stats(core, &stats);
+    CHECK_EQ_INT(stats.endpoint_ip, identity.endpoint_ip);
+    CHECK_EQ_INT(stats.endpoint_port, s.port);
     size_t length = 0;
     shiro_udp_datagram datagram;
     CHECK_EQ_INT(shiro_udp_build(CLIENT_ADDRESS, 1200, PEER_ADDRESS, 53, 1, (const uint8_t *)"query", 5, frame, sizeof(frame), &length), SHIRO_OK);

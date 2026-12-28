@@ -124,15 +124,17 @@ JNIEXPORT jint JNICALL Java_com_shiro_droid_Native_state(JNIEnv *env, jclass cls
 }
 JNIEXPORT jlongArray JNICALL Java_com_shiro_droid_Native_stats(JNIEnv *env, jclass cls, jlong handle) {
     shiro_stats stats;
-    jlong values[4];
+    jlong values[6];
     jlongArray result;
     (void)cls;
     memset(&stats, 0, sizeof(stats));
     shiro_core_stats((shiro_core *)(intptr_t)handle, &stats);
     values[0] = (jlong)stats.bytes_in; values[1] = (jlong)stats.bytes_out;
     values[2] = (jlong)stats.uptime_ms; values[3] = (jlong)stats.handshakes;
-    result = (*env)->NewLongArray(env, 4);
-    if (result) (*env)->SetLongArrayRegion(env, result, 0, 4, values);
+    values[4] = stats.endpoint_ip;
+    values[5] = stats.endpoint_port;
+    result = (*env)->NewLongArray(env, 6);
+    if (result) (*env)->SetLongArrayRegion(env, result, 0, 6, values);
     return result;
 }
 JNIEXPORT void JNICALL Java_com_shiro_droid_Native_stop(JNIEnv *env, jclass cls, jlong handle) {

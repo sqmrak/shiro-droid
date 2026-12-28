@@ -835,6 +835,8 @@ void shiro_core_stats(shiro_core *e, shiro_stats *stats) {
     if (!e || !stats) return;
     pthread_mutex_lock(&e->lock);
     *stats = e->stats;
+    stats->endpoint_ip = e->endpoint_ip;
+    stats->endpoint_port = e->endpoint_port;
     pthread_mutex_unlock(&e->lock);
 }
 
