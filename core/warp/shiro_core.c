@@ -38,8 +38,11 @@
 #define UDP_PORT_FIRST 49152u
 #define UDP_PORT_COUNT 16384u
 #define LOOP_TICK_MS 20
-#define HANDSHAKE_WAIT_MS 4000u
-#define HANDSHAKE_ATTEMPTS 4u
+/* before the first reply a silent endpoint delays every fallback, while a renewal can use the current keys */
+#define INITIAL_WAIT_MS 1500u
+#define INITIAL_ATTEMPTS 2u
+#define RENEWAL_WAIT_MS 4000u
+#define RENEWAL_ATTEMPTS 4u
 #define LIVENESS_MS 20000u
 #define PREVIOUS_SESSION_MS 15000u
 #define REKEY_RETRY_MS 10000u
@@ -100,7 +103,8 @@ struct shiro_core {
     int raw_packets;
     shiro_status state_reason;
     shiro_routing routing;
-    shiro_wg_handshake hs;
+    shiro_wg_handshake hs, initial_hs;
+    uint64_t initial_sent_ms;
     int hs_pending;
     uint64_t hs_sent_ms;
     unsigned hs_attempts;
@@ -181,11 +185,22 @@ static void stack_emit(void *context, const uint8_t *packet, size_t len) {
 static void begin_handshake(shiro_core *e, uint64_t now) {
     struct timeval tv;
     shiro_status status;
+    /* a reply to the first initiation can arrive after the second one has gone out */
+    if (!e->session.active) {
+        if (e->hs_pending) e->initial_hs = e->hs;
+        else e->initial_sent_ms = now;
+    }
     gettimeofday(&tv, NULL);
     status = shiro_wg_handshake_begin(&e->hs, &e->wg, (uint64_t)tv.tv_sec, (uint32_t)tv.tv_usec * 1000u, handshake_emit, e);
     if (status != SHIRO_OK) {
         trace(e, "handshake could not be built (%s)", shiro_status_name(status));
         e->hs_pending = 0;
+        if (!e->session.active) {
+            set_state(e, SHIRO_DOWN, status);
+        } else {
+            e->hs_attempts = 0;
+            e->next_rekey_ms = now + REKEY_RETRY_MS;
+        }
         return;
     }
     e->hs_pending = 1;
@@ -200,6 +215,8 @@ static void on_handshake_done(shiro_core *e, const shiro_wg_session *fresh, uint
         e->previous = e->session;
         e->previous_until = now + PREVIOUS_SESSION_MS;
     }
+    shiro_wg_handshake_clear(&e->initial_hs);
+    shiro_wg_handshake_clear(&e->hs);
     e->session = *fresh;
     e->hs_pending = 0;
     e->hs_attempts = 0;
@@ -213,7 +230,7 @@ static void on_handshake_done(shiro_core *e, const shiro_wg_session *fresh, uint
     if (first) {
         if (e->packet_fd < 0) shiro_tcpip_new(&e->stack, e->identity.address, SHIRO_WARP_MTU, stack_emit, e);
         e->up_since_ms = now;
-        trace(e, "tunnel up after %llu ms", (unsigned long long)(now - e->hs_sent_ms));
+        trace(e, "tunnel up after %llu ms", (unsigned long long)(now - e->initial_sent_ms));
         if (e->packet_fd < 0 && !e->stack) {
             set_state(e, SHIRO_DOWN, SHIRO_E_NOMEM);
             return;
@@ -234,6 +251,8 @@ static void on_datagram(shiro_core *e, const uint8_t *data, size_t len, uint64_t
     if (e->hs_pending) {
         shiro_wg_session fresh;
         status = shiro_wg_handshake_finish(&e->hs, data, len, now, &fresh);
+        if (status == SHIRO_E_MALFORMED && e->initial_hs.pending)
+            status = shiro_wg_handshake_finish(&e->initial_hs, data, len, now, &fresh);
         if (status == SHIRO_OK) {
             on_handshake_done(e, &fresh, now);
             shiro_wg_session_clear(&fresh);
@@ -498,9 +517,11 @@ static void pump_relay(shiro_core *e, relay *r, uint64_t now) {
 }
 
 static void timers(shiro_core *e, uint64_t now) {
+    unsigned wait_ms = e->session.active ? RENEWAL_WAIT_MS : INITIAL_WAIT_MS;
+    unsigned attempts = e->session.active ? RENEWAL_ATTEMPTS : INITIAL_ATTEMPTS;
     if (e->previous.active && now >= e->previous_until) shiro_wg_session_clear(&e->previous);
-    if (e->hs_pending && elapsed_ms(now, e->hs_sent_ms) >= HANDSHAKE_WAIT_MS) {
-        if (e->hs_attempts < HANDSHAKE_ATTEMPTS) {
+    if (e->hs_pending && elapsed_ms(now, e->hs_sent_ms) >= wait_ms) {
+        if (e->hs_attempts < attempts) {
             begin_handshake(e, now);
         } else {
             e->hs_pending = 0;
@@ -675,6 +696,7 @@ static void *run(void *arg) {
     e->stack = NULL;
     shiro_wg_session_clear(&e->session);
     shiro_wg_session_clear(&e->previous);
+    shiro_wg_handshake_clear(&e->initial_hs);
     shiro_wg_handshake_clear(&e->hs);
     return NULL;
 }
