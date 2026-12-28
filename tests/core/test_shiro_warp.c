@@ -212,9 +212,9 @@ static void profile_and_endpoints(void) {
     shiro_warp_profile profile;
     shiro_wg_config cfg;
     uint8_t blob[1024];
-    size_t n = 0, i, different = 0;
-    uint32_t first_ip = 0, ip;
-    uint16_t port, first_port = 0;
+    size_t n = 0, i;
+    uint32_t ip;
+    uint16_t port;
     memset(priv, 0x33, sizeof(priv));
     priv[31] = 0x40;
     CHECK_EQ_INT(shiro_warp_parse_registration(good_answer, strlen(good_answer), priv, &id), SHIRO_OK);
@@ -235,31 +235,32 @@ static void profile_and_endpoints(void) {
     CHECK_MEM(blob + n - 4, "\r\n\r\n", 4);
     CHECK_EQ_INT(shiro_warp_wg_config(NULL, &profile, &cfg), SHIRO_E_ARG);
 
+    static const uint32_t other_ip[] = {0xa29fc002u, 0x08067000u, 0x08067000u, 0xa29fc007u};
+    static const uint16_t other_port[] = {2408, 854, 859, 2408};
     for (i = 0; i < 4; ++i) {
-        CHECK_EQ_INT(shiro_warp_endpoint(&id, (unsigned)i, &ip, &port), SHIRO_OK);
+        CHECK_EQ_INT(shiro_warp_endpoint(&id, (unsigned)i * 2, &ip, &port), SHIRO_OK);
         CHECK_EQ_INT(ip, id.endpoint_ip);
         CHECK_EQ_INT(port, id.ports[i]);
+        CHECK_EQ_INT(shiro_warp_endpoint(&id, (unsigned)i * 2 + 1, &ip, &port), SHIRO_OK);
+        CHECK_EQ_INT(ip, other_ip[i]);
+        CHECK_EQ_INT(port, other_port[i]);
     }
-    /* later attempts leave the account's endpoint for other WARP addresses, and differ from one another */
-    for (i = 4; i < 40; ++i) {
-        size_t k, known = 0;
-        CHECK_EQ_INT(shiro_warp_endpoint(&id, (unsigned)i, &ip, &port), SHIRO_OK);
-        CHECK(ip != 0);
-        CHECK(port >= 500 && port <= 8886);
-        for (k = 0; k < 3; ++k) {
-            static const uint32_t first_octets[] = {162, 188, 8};
-            if ((ip >> 24) == first_octets[k]) known = 1;
-        }
-        CHECK(known);
-        CHECK((ip & 0xFF) >= 1 && (ip & 0xFF) <= 10);
-        if (i == 4) {
-            first_ip = ip;
-            first_port = port;
-        } else if (ip != first_ip || port != first_port) {
-            ++different;
-        }
-    }
-    CHECK(different > 20);
+    id.port_count = 0;
+    id.endpoint_ip = 0xa29fc002u;
+    CHECK_EQ_INT(shiro_warp_endpoint(&id, 0, &ip, &port), SHIRO_OK);
+    CHECK_EQ_INT(port, 2408);
+    CHECK_EQ_INT(shiro_warp_endpoint(&id, 1, &ip, &port), SHIRO_OK);
+    CHECK_EQ_INT(ip, 0x08067000u);
+    CHECK_EQ_INT(shiro_warp_endpoint(&id, 2, &ip, &port), SHIRO_OK);
+    CHECK_EQ_INT(port, 859);
+    CHECK_EQ_INT(shiro_warp_endpoint(&id, 7, &ip, &port), SHIRO_OK);
+    CHECK_EQ_INT(ip >> 8, 0xa29fc0u);
+    CHECK(ip != id.endpoint_ip);
+    id.port_count = SHIRO_WARP_MAX_PORTS + 1;
+    CHECK_EQ_INT(shiro_warp_endpoint(&id, 0, &ip, &port), SHIRO_E_ARG);
+    CHECK_EQ_INT(ip, 0);
+    CHECK_EQ_INT(port, 0);
+    id.port_count = 0;
     id.endpoint_ip = 0;
     CHECK_EQ_INT(shiro_warp_endpoint(&id, 0, &ip, &port), SHIRO_E_ARG);
 }

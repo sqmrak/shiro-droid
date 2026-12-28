@@ -9,7 +9,8 @@ public final class RetryPolicyTest {
         assertEquals(0, RetryPolicy.next(3, true, true, true));
         assertEquals(1, RetryPolicy.next(0, false, true, true));
         assertEquals(4, RetryPolicy.next(3, false, true, true));
-        assertEquals(-1, RetryPolicy.next(4, false, true, true));
+        assertEquals(7, RetryPolicy.next(6, false, true, true));
+        assertEquals(-1, RetryPolicy.next(7, false, true, true));
         assertEquals(0, RetryPolicy.next(0, true, true, false));
         assertEquals(-1, RetryPolicy.next(0, false, true, false));
     }

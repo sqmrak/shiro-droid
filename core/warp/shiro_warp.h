@@ -61,8 +61,7 @@ typedef struct shiro_warp_profile {
    texts and must outlive the handshake call */
 shiro_status shiro_warp_wg_config(const shiro_warp_identity *identity, shiro_warp_profile *profile, shiro_wg_config *out);
 
-/* server for an attempt: first the account's endpoint on each of its ports, then random other WARP
-   addresses and ports. never fails for a valid identity */
+/* alternate account ports with other WARP ingress addresses */
 shiro_status shiro_warp_endpoint(const shiro_warp_identity *identity, unsigned attempt, uint32_t *ip, uint16_t *port);
 
 #endif

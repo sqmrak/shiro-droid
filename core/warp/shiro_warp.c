@@ -320,26 +320,44 @@ const char *shiro_warp_registration_reason(shiro_status status, int http_status)
     }
 }
 
-/* the /24 prefixes and ports WARP is served from */
-static const uint32_t warp_prefixes[] = {
-    0xA29FC000u, 0xA29FC100u, 0xA29FC300u, 0xBC726000u, 0xBC726100u, 0xBC726200u, 0xBC726300u, 0x08067000u,
-    0x08224600u, 0x08229200u, 0x0823D300u, 0x08277D00u, 0x0827CC00u, 0x0827D600u, 0x082F4500u};
-static const uint16_t warp_ports[] = {500,  854,  859,  864,  878,  880,  890,  891,  894,  903,  908,  928,  934,  939,  942,  945,  946,  955,
-                                      968,  987,  988,  1002, 1010, 1014, 1018, 1070, 1074, 1180, 1387, 1701, 1843, 2371, 2408, 2506, 3138, 3476,
-                                      3581, 3854, 4177, 4198, 4500, 5279, 5956, 7103, 7152, 7156, 7281, 7559, 8319, 8742, 8854, 8886};
-
 shiro_status shiro_warp_endpoint(const shiro_warp_identity *identity, unsigned attempt, uint32_t *ip, uint16_t *port) {
-    uint32_t r;
+    static const struct {
+        uint32_t ip;
+        uint16_t port;
+    } ingress[] = {
+        {0xa29fc002u, 2408}, {0x08067000u, 854}, {0x08067000u, 859},
+        {0xa29fc007u, 2408}, {0xa29fc009u, 2408},
+        {0xa29fc001u, 2408}, {0xa29fc003u, 2408}
+    };
     if (ip) *ip = 0;
     if (port) *port = 0;
-    if (!identity || !ip || !port || identity->endpoint_ip == 0) return SHIRO_E_ARG;
-    if (attempt < identity->port_count) {
+    if (!identity || !ip || !port || !identity->endpoint_ip ||
+        identity->port_count > SHIRO_WARP_MAX_PORTS) return SHIRO_E_ARG;
+
+    /* try another address before exhausting every port on a silent host */
+    size_t ports = identity->port_count ? identity->port_count : 1;
+    if (!(attempt % 2) && attempt / 2 < ports) {
+        uint16_t value = identity->port_count ? identity->ports[attempt / 2] : 2408;
+        if (!value) return SHIRO_E_ARG;
         *ip = identity->endpoint_ip;
-        *port = identity->ports[attempt];
+        *port = value;
         return SHIRO_OK;
     }
-    if (shiro_random(&r, sizeof(r)) != SHIRO_OK) return SHIRO_E_CRYPTO;
-    *ip = warp_prefixes[r % (sizeof(warp_prefixes) / sizeof(warp_prefixes[0]))] + 1u + (r >> 8) % 10u;
-    *port = warp_ports[(r >> 16) % (sizeof(warp_ports) / sizeof(warp_ports[0]))];
+    size_t alternate = attempt < 2 * ports ? attempt / 2 : attempt - ports;
+    for (size_t i = 0; i < sizeof(ingress) / sizeof(ingress[0]); ++i) {
+        if (ingress[i].ip == identity->endpoint_ip) continue;
+        if (alternate) {
+            --alternate;
+            continue;
+        }
+        *ip = ingress[i].ip;
+        *port = ingress[i].port;
+        return SHIRO_OK;
+    }
+    uint32_t random;
+    if (shiro_random(&random, sizeof(random)) != SHIRO_OK) return SHIRO_E_CRYPTO;
+    *ip = 0xa29fc001u + random % 254u;
+    if (*ip == identity->endpoint_ip) *ip = 0xa29fc001u + (random % 254u + 1u) % 254u;
+    *port = 2408;
     return SHIRO_OK;
 }

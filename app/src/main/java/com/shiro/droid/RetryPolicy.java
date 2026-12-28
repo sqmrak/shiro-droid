@@ -1,7 +1,7 @@
 package com.shiro.droid;
 
 final class RetryPolicy {
-    private static final int MAX_ATTEMPTS = 5;
+    private static final int MAX_ATTEMPTS = 8;
     private RetryPolicy() {}
     static int next(int attempt, boolean wasUp, boolean reconnect, boolean failover) {
         if (!reconnect) return -1;
